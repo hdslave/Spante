@@ -10,7 +10,8 @@ import time
 root = pathlib.Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--seconds", type=int, default=15)
-parser.add_argument("--latencies", type=int, nargs="+", default=[5, 4, 3, 2])
+parser.add_argument("--latencies", type=int, nargs="+",
+                    help="receive reserves in ms (VBAN 10, 8, 4 or DriftNet 5, 4, 3, 2)")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--file", action="store_true", help="bit-exact capture instead of playout")
 mode.add_argument("--coreaudio", action="store_true", help="run the real device callback with silent output")
@@ -24,6 +25,10 @@ parser.add_argument("--drop", type=int, default=0, metavar="TICKS", help="with t
 args = parser.parse_args()
 if args.vban and (args.v0 or args.repair or args.drop):
     parser.error("VBAN cannot use v0, RTP repair or RTP loss injection")
+if args.latencies is None:
+    args.latencies = [10, 8, 4] if args.vban else [5, 4, 3, 2]
+if args.vban and min(args.latencies) < 3:
+    parser.error("VBAN requires at least 3 ms. Only DriftNet supports a 2 ms reserve.")
 args.native |= args.vban
 args.stereo |= args.native
 base = root / "proof/out"

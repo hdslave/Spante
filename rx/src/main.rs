@@ -86,8 +86,9 @@ struct Args {
     list_devices: bool,
     #[arg(long, requires = "list_devices")]
     device_table: bool,
-    /// Receive buffer budget in ms, including the reorder window.
-    #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u32).range(2..=100))]
+    /// Receive reserve in ms, including reordering (VBAN defaults to 10, minimum 3).
+    #[arg(long, default_value = "5", default_value_if("vban", "true", "10"),
+          value_parser = clap::value_parser!(u32).range(2..=100))]
     latency_ms: u32,
     /// Let the live reserve grow up to this limit: by 1 ms after a late packet
     /// or when under 1 ms is left, by 2 ms after an underrun.
@@ -235,15 +236,44 @@ fn run_file(args: &Args, path: &str) -> io::Result<()> {
     Ok(())
 }
 
+impl Args {
+    fn validate(&self) -> Result<(), clap::Error> {
+        let message = if self.vban && self.latency_ms < 3 {
+            "2 ms is exclusive to DriftNet. Use at least 3 ms with --vban (default 10 ms)"
+        } else if self.bus.as_deref() == Some("input") && !self.stereo {
+            "--bus input needs --stereo (the dry input travels only in the stereo layout)"
+        } else {
+            return Ok(());
+        };
+        Err(clap::Command::new("driftnet-rx")
+            .error(clap::error::ErrorKind::ArgumentConflict, message))
+    }
+}
+
+#[test]
+fn reserve_depends_on_transport_before_opening_a_sink() {
+    let parse = |extra: &[&str]| {
+        let args = Args::try_parse_from(
+            ["rx", "--split", "--buses", "--stereo", "--null"]
+                .into_iter()
+                .chain(extra.iter().copied()),
+        )?;
+        args.validate()?;
+        Ok::<_, clap::Error>(args.latency_ms)
+    };
+    assert_eq!(parse(&[]).unwrap(), 5);
+    assert_eq!(parse(&["--latency-ms", "2"]).unwrap(), 2);
+    assert_eq!(parse(&["--vban"]).unwrap(), 10);
+    assert_eq!(parse(&["--vban", "--vban-stream=Bus"]).unwrap(), 10);
+    assert_eq!(parse(&["--vban", "--latency-ms", "3"]).unwrap(), 3);
+    assert!(parse(&["--latency-ms=2", "--vban"]).is_err());
+    assert!(parse(&["--vban", "--vban-stream=Bus", "--latency-ms=2"]).is_err());
+}
+
 fn main() -> io::Result<()> {
     let args = Args::parse();
-    if args.bus.as_deref() == Some("input") && !args.stereo {
-        clap::Command::new("driftnet-rx")
-            .error(
-                clap::error::ErrorKind::ArgumentConflict,
-                "--bus input needs --stereo (the dry input travels only in the stereo layout)",
-            )
-            .exit();
+    if let Err(error) = args.validate() {
+        error.exit();
     }
     if let Some(path) = args.output.as_deref() {
         return run_file(&args, path);

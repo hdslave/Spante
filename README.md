@@ -24,7 +24,10 @@ by name even when the packets arrive out of order.
 | SP16-OUTS alone | 1–8, first pair mirrored to 33–34 |
 
 Use `--split --buses --stereo --vban` for the profile. The default bind
-address is 0.0.0.0. For a single named stream add `--vban-stream=Stream1`.
+address is 0.0.0.0. VBAN starts with a 10 ms receive reserve, matching
+[Emberline Bridge](https://github.com/spember16/ember16-bridge/blob/28e4fdcb0ee695b6a3ee72ef97ebc3a1c4a1b5fb/Source/Main.cpp#L545-L549).
+The command line accepts 3–100 ms for VBAN. Only native DriftNet accepts
+a 2 ms reserve. For a single named stream add `--vban-stream=Stream1`.
 This path accepts 1–8 channels of PCM16/24/32 or float32 in blocks up to
 256 frames and 1,436 data bytes. It converts to 24-bit audio and groups
 frames into 48-frame blocks. Stop or change of source discards any
@@ -40,7 +43,7 @@ the name DriftNet and the request counter, at most twice a second. They
 never select an audio source. Multicast disables replies.
 
 After building the test sender and release receiver, run
-`python3 proof/loopback.py --vban --file --seconds 4 --latencies 2 8`.
+`python3 proof/loopback.py --vban --file --seconds 4 --latencies 10 8 4`.
 The independent test sender also accepts `-V` for the six-stream profile.
 
 ## Record on a Mac
